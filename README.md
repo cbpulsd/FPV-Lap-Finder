@@ -30,14 +30,16 @@ Repo: https://github.com/cbpulsd/FPV-Lap-Finder   (or the local folder you clone
 Footage folder: <e.g. C:\Users\me\Downloads\racegow6-track2>
 Track: <e.g. RaceGOW 6 Track 2, or the track's name>
 Good lap: <file, e.g. hdz_149> starting at <time, e.g. 1:05.8, or "not sure">
+Overlay colour (optional): <yellow (default), or e.g. light blue or #0196D1>
 Clone the repo if you're not in it, then read its CLAUDE.md and follow it.
 ```
 
-Those are the only inputs: your footage, the track and a good lap. You never have to make or download
+Those are the only inputs: your footage, the track, a good lap and, if you like, a colour. You never have to make or download
 any file. The good lap is any lap you know you flew cleanly: open the video, find a moment just before
 you pass through the start/finish gate in flight, and give that time. If you're not sure, Claude shows
 you pictures of one lap and you point at the start gate. It doesn't guess, because the wrong gate gives
-wrong lap times that look right. To scan only some files, add a line like `Files to scan: hdz_132 to hdz_149` (all files by default).
+wrong lap times that look right. The overlay colour is the accent of the lap-time panel; leave the
+line out for yellow, and Claude asks once (without holding anything up). To scan only some files, add a line like `Files to scan: hdz_132 to hdz_149` (all files by default).
 
 Claude then:
 - sets up Python;

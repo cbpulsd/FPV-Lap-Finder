@@ -217,7 +217,7 @@ to check the winning laps against. Template: [`assets/track-README-template.md`]
 | `--laps N` (analyze/run) | 3 | Rank the fastest windows of N back-to-back clean laps instead of 3. Reports, crossing sheets, overlay ("BEST N CONSECUTIVE LAPS") and clip name (`bestN_laps_...`) follow N. `verify` and the RaceGOW leaderboard stay 3-lap. |
 | `--run VIDEO@TIME` | off | Instead of a ranked best-3 window: every back-to-back clean lap in VIDEO from the first lap after TIME (`hdz_199@50`, `hdz_199@0:50.7`), any number of laps. Overlay lists every lap; clip `laps_run_<video>_from<start>s_<N>x_<total>s.mp4`. Runs are listed in `report.md` ("Every clean run") and `result.json` (`runs`). |
 | `--max-laps N` | whole run | With `--run`: stop after N laps. |
-| `--accent HEX` (render) | `#0196D1` | Overlay accent colour (edge bar, heading, lap marker, final total), both renderers. The default is the BLASTAAA logo blue; `#FFD21F` gives the original yellow. |
+| `--accent HEX` (render) | `OVERLAY_ACCENT`: `#FFD21F` yellow | Overlay accent colour (edge bar, heading, lap marker, final total), both renderers, e.g. `#0196D1` (blue). A machine's own default goes in `fpvlaps.local.json` (below). |
 | `--note TEXT` (render) | - | A note kept with the clip in `export/render_<tag>.json`, e.g. "lap 3 clean on the pilot's word" for a close call. |
 | `--crossings F0,F1,F2,F3` | the tool's | The rank's 4 gate-crossing frames, checked by eye (start of lap 1, then each lap's end). Lap times, total and overlay come from them; `clipcheck` checks against them. For a rank whose recount disagrees only because a crossing is a few frames off. |
 | `--background` | `blur` | `blur` fills the black side bars (4:3 footage in a 16:9 frame) with a blurred, dimmed copy of the footage. `black` keeps the bars. |
@@ -226,6 +226,8 @@ to check the winning laps against. Template: [`assets/track-README-template.md`]
 | `--music-volume DB` | -10 | With `--music`: music level relative to the motor audio (more negative = quieter music). |
 | `--lap-range LO-HI` | 3-30 | Lap periods considered, in seconds (`PERIOD_RANGE_S` for this run). Narrow it when the detected period is ~2x or ~0.5x the real lap. |
 | `--set NAME=VALUE` | – | Override any constant in `config.py` for this run, e.g. `--set REFINE_SEARCH=20`. Repeatable. |
+
+**This machine's defaults.** A `fpvlaps.local.json` at the repo root sets any constant of `scripts/fpvlaps/config.py` for every run on this machine, e.g. `{"OVERLAY_ACCENT": "#0196D1"}` for a blue overlay. It's in `.gitignore`, so it stays local; `--set` and `--accent` still win for one run, and the run prints `local config (fpvlaps.local.json): ...`.
 
 **Timing** (measured on 36 min of 720p60 HEVC, 22-core machine, reading a Windows drive from WSL):
 

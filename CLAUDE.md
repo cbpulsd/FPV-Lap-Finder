@@ -10,6 +10,7 @@ Repo: <GitHub link or local folder>
 Footage folder: <folder>
 Track: <e.g. RaceGOW 6 Track 4, or the track's name>
 Good lap: <file name> starting at <time, e.g. 1:05.8 or 65.8, or "not sure">
+Overlay colour (optional): <yellow (default), or e.g. light blue or #0196D1>
 ```
 
 ## Scope: only the best-laps job
@@ -20,8 +21,8 @@ history, lap comparison, YouTube `verify`, track folder READMEs and saved track 
 that tool by name or task. A best-laps job uses only `fpvlaps.py` (doctor, extract, analyze, course,
 render) and `fpvaudit.py`.
 
-The only inputs you ask the pilot for are the **footage folder**, the **track** and a **good lap**. Ask
-for whatever is missing in one message. A pilot who has no good lap to hand can pick the start gate from
+The only inputs you ask the pilot for are the **footage folder**, the **track** and a **good lap**, plus
+the **overlay colour** (optional, never blocking). Ask for whatever is missing in one message. A pilot who has no good lap to hand can pick the start gate from
 pictures instead (step 3). Other questions: only those under **When to stop and ask**.
 **Never ask the pilot to create, download or edit a file** (a JSON, a README, a track profile, a
 config): anything the tool needs, you make or fetch, or you go on without it.
@@ -49,6 +50,7 @@ and ask**.
 | Good lap: file + start time | **Ask**, with any other missing input. If the pilot isn't sure, let them pick the start gate from pictures (step 3). Never choose the gate yourself |
 | Track name for the overlay | The track (e.g. `RaceGOW 6 Track 4`), else the footage folder's name; ASCII only |
 | Track layout | If the track is a RaceGOW track with a number, or the pilot gives a GeddyV track-visualizer link: `--track-data racegow:N` (see **Track layout** below). Otherwise none. It's downloaded by the tool; if that fails, go on without it |
+| Overlay colour | Yellow (`#FFD21F`). If `fpvlaps.local.json` at the repo root sets `OVERLAY_ACCENT`, that's this machine's colour: use it and don't ask. Otherwise **ask** in your first message to the pilot (with any missing input, or as you start step 2), but don't wait for the answer: no answer by step 7 means yellow. Turn a colour name into a hex code (e.g. light blue `#4FC3F7`) and say which you used |
 | Laps per run (N) | 3, the RaceGOW result. Any other number the pilot asks for: `--laps N` in step 5 |
 | Clips | Ranks 1, 2 and 3 (the tool ranks at most 5); 10 s before and 10 s after the laps; overlay at 0.7 size; native resolution (`--upscale 4k` only if asked) |
 | Where clips go | A new folder next to the footage: `<footage folder>-clips`. **Never** inside the footage folder |
@@ -186,6 +188,8 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
 
 7. **Render each passing rank** with
    `<py> <fpv> render --work "<work>" --rank N --lead 10 --tail 10 --overlay-scale 0.7 --title "<track name> - {total}" --save-to "<footage>-clips"`.
+   - Add `--accent <hex>` when the pilot chose an overlay colour. Without it the overlay is yellow, or
+     this machine's colour from `fpvlaps.local.json`.
    - Add `--upscale 4k` only if asked.
    - Then run `<py> <audit> clipcheck "<work>" --rank N`. It must say IN SYNC, and the overlay in
      `sheets/rankN_lastframe.jpg` must match `report.md`.
@@ -195,7 +199,7 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
    - Runners-up, and why any rank was skipped.
    - **Close calls**, in their own section: each lap, why it's close, the frames, and whether the frames
      settled it or the pilot confirmed it ("clean on the pilot's word"). Mark them in the results table too.
-   - Which renderer was used.
+   - Which renderer was used, and the overlay colour.
    - The fpv-laps-audit verification table, including what was **not** verified: the gates against
      the organiser's flythrough, and official timing.
    - Then offer what's next: other ranks, a different clip length, 4K, or deleting the `-mp4` copies

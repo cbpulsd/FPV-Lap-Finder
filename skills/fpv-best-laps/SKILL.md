@@ -166,7 +166,7 @@ don't settle, keep the flag: render with `--note "lap 3 clean on the pilot's wor
 ### 4. Export
 
 ```bash
-.fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" [--rank 1] [--renderer auto|hyperframes|opencv] [--background blur|black] [--music FILE|auto] [--lead 1 --tail S] [--title "... {total}"] [--overlay-scale 0.7] [--upscale 4k] [--crossings F0,F1,F2,F3] [--note TEXT] [--accent #0196D1]
+.fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" [--rank 1] [--renderer auto|hyperframes|opencv] [--background blur|black] [--music FILE|auto] [--lead 1 --tail S] [--title "... {total}"] [--overlay-scale 0.7] [--upscale 4k] [--crossings F0,F1,F2,F3] [--note TEXT] [--accent HEX]
 .fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" --run VIDEO@TIME [--max-laps N] [same options]
 ```
 

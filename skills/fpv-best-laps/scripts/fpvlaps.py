@@ -64,10 +64,35 @@ def default_work(videos):
     return Path.cwd() / "fpvlaps-work" / Path(videos).resolve().name
 
 
+LOCAL_CONFIG = Path(__file__).resolve().parents[3] / "fpvlaps.local.json"
+
+
+def apply_local_config(cfg, path=LOCAL_CONFIG):
+    """This machine's defaults: fpvlaps.local.json at the repo root, {"NAME": value} for constants in
+    fpvlaps/config.py (e.g. {"OVERLAY_ACCENT": "#0196D1"}). Not in git; --set and --accent still win."""
+    import json
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as e:
+        raise SystemExit(f"{path}: not valid JSON ({e})")
+    done = {}
+    for name, val in data.items():
+        if not name.isupper() or not hasattr(cfg, name):
+            raise SystemExit(f"{path}: {name} is not a constant in fpvlaps/config.py")
+        done[name] = dict(default=getattr(cfg, name), value=val, source=path.name)
+        setattr(cfg, name, val)
+        print(f"  local config ({path.name}): {name} = {val!r}")
+    return done
+
+
 def apply_overrides(ap, a):
-    """--lap-range / --set: patch fpvlaps.config before the pipeline modules import their constants."""
+    """fpvlaps.local.json, then --lap-range / --set: patch fpvlaps.config before the pipeline modules
+    import their constants."""
     import ast
     import fpvlaps.config as cfg
+    local = apply_local_config(cfg)
     sets = list(a.set)
     if a.lap_range:
         try:
@@ -75,7 +100,8 @@ def apply_overrides(ap, a):
         except ValueError:
             ap.error("--lap-range wants LO-HI in seconds, e.g. 3-15")
         sets.append(f"PERIOD_RANGE_S=({lo}, {hi})")
-    cfg._overrides = {}                        # recorded in result.json, so a relaxed setting stays visible
+    # recorded in result.json, so a relaxed setting stays visible (the overlay colour doesn't touch timing)
+    cfg._overrides = {k: v for k, v in local.items() if k != "OVERLAY_ACCENT"}
     for kv in sets:
         name, _, val = kv.partition("=")
         if not hasattr(cfg, name) or not name.isupper():
@@ -154,9 +180,8 @@ def main():
     ap.add_argument("--max-laps", type=int, help="render --run: stop after this many laps (default: the whole run)")
     ap.add_argument("--crossings", help="render: hand-checked gate-crossing frames for --rank, e.g. 1328,1720,2117,2535 "
                                         "(start of lap 1, then each lap's end); lap times and total come from them")
-    ap.add_argument("--accent", default="#0196D1",
-                    help="render: overlay accent colour as hex (default #0196D1, the BLASTAAA logo blue; "
-                         "#FFD21F for the old yellow)")
+    ap.add_argument("--accent", help="render: overlay accent colour as hex, e.g. #0196D1 (default: OVERLAY_ACCENT "
+                                     "in config.py, #FFD21F yellow, or this machine's fpvlaps.local.json)")
     ap.add_argument("--note", help="render: a note kept with the clip in export/render_<tag>.json, e.g. "
                                    "'lap 3 clean on the pilot's word' for a close call")
     ap.add_argument("--save-to", help="render/run/save: also copy the finished clip here (e.g. on Windows). Must be "

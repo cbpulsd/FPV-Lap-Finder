@@ -119,7 +119,10 @@ def hyperframes_fps(fps):
     return f"{f.numerator}/{f.denominator}"
 
 
-ACCENT = "#0196D1"      # overlay accent: the blue of the BLASTAAA logo (was the yellow #FFD21F)
+def default_accent():
+    """config.OVERLAY_ACCENT as set now (yellow, unless fpvlaps.local.json or --set changed it)."""
+    from . import config
+    return config.OVERLAY_ACCENT
 
 
 def parse_accent(s):
@@ -130,7 +133,7 @@ def parse_accent(s):
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def render_hyperframes(p, out, subtitle, proj, accent=ACCENT):
+def render_hyperframes(p, out, subtitle, proj, accent):
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
     for f in (ASSETS / "overlay" / "fonts").iterdir():
@@ -164,7 +167,7 @@ def lap_rows(n_laps, height_units):
     return rows, row, min(1.0, row / 52.0 + 0.15)
 
 
-def render_opencv(p, out, subtitle, scale=1.0, accent=ACCENT):
+def render_opencv(p, out, subtitle, scale=1.0, accent=None):
     # OpenCV's Hershey fonts are ASCII-only: anything else (the default subtitle's "·") draws as "??"
     subtitle = "".join(c if ord(c) < 128 else "-" for c in subtitle)
     cap = cv2.VideoCapture(str(p["clip"]))
@@ -177,7 +180,7 @@ def render_opencv(p, out, subtitle, scale=1.0, accent=ACCENT):
                           stdin=subprocess.PIPE)
     G = p["gates"]
     N = len(G) - 1                          # laps shown: 3 for a ranked window, any number for --run
-    r, g, b = parse_accent(accent)
+    r, g, b = parse_accent(accent or default_accent())
     hi, white, dim = (b, g, r), (255, 255, 255), (170, 170, 170)          # OpenCV draws in BGR
     rows, row, f = lap_rows(N, H / k)
     x0, y0, pw, ph = int(16 * k), int(96 * k), int(268 * k), int((236 + row * (rows - 1)) * k)
@@ -283,8 +286,9 @@ def save_copies(work, dest, rank=None, tag=None):
 
 def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False, background="blur",
            blur_strength=40, music=None, music_volume=-10.0, save_to=None, tail=None, overlay_scale=1.0,
-           upscale=None, crossings=None, run=None, max_laps=None, note=None, accent=ACCENT):
+           upscale=None, crossings=None, run=None, max_laps=None, note=None, accent=None):
     work = Path(work)
+    accent = accent or default_accent()
     parse_accent(accent)                        # a bad colour fails before minutes of rendering
     p = plan(work, rank, lead, tail, crossings, run, max_laps)
     tag = p["tag"]

@@ -21,3 +21,6 @@ export/.hyperframes/
 
 # scratch
 probe.py
+
+# this machine's fpvlaps settings (e.g. the overlay colour); see skills/fpv-best-laps/README.md
+fpvlaps.local.json

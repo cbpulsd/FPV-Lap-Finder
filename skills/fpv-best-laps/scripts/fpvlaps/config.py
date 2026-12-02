@@ -44,3 +44,8 @@ REFINE_SEARCH = 45                            # +- frames searched around a DTW 
 SECTORS_DEFAULT = 3                           # reference lap split evenly into this many sectors
 SECTOR_REFINE_SEARCH = 9                      # +- frames a DTW-mapped sector boundary may move when
                                               # snapped to the consensus view of that point
+
+# ---- overlay ---------------------------------------------------------------
+OVERLAY_ACCENT = "#FFD21F"                    # overlay accent colour (edge bar, heading, lap marker, final
+                                              # total), hex. Per run: render --accent; per machine:
+                                              # fpvlaps.local.json at the repo root (see README)

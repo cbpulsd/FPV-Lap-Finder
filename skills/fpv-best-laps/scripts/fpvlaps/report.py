@@ -9,6 +9,7 @@ from .media import read_frame_set
 from .runs import clean_runs
 from .course import lines as course_lines
 from .sectors import sector_lines
+from .closecalls import lines as close_call_lines
 
 OFFSETS = list(range(-24, 13, 6))   # frames around a crossing shown in the sheets
 
@@ -138,6 +139,11 @@ def write_reports(work, R, log=print):
             cs = [r["laps"][0]["start"]] + [l["end"] for l in r["laps"]]
             lines.append(f"- Rank {k} `{r['video']}`: " + ", ".join(f"{c / fps:.3f}" for c in cs))
         lines.append("")
+    if R.get("overrides"):
+        lines += ["**Settings changed for this run:** " + ", ".join(
+            f"`{k} = {v['value']}` (default {v['default']})" for k, v in R["overrides"].items()), ""]
+    if "close_calls" in R:
+        lines += close_call_lines(R)
     lines += [""] + run_lines(R) + sector_lines(R) + consistency_lines(R)
     if R.get("course"):
         lines += course_lines(R["course"], R.get("typical_lap_s"), R["course"].get("source"))

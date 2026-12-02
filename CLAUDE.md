@@ -92,7 +92,8 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
    - **`.mp4`/`.mov` footage:** if all files are scanned, use the footage folder as is; it's only read.
      For a subset, make `<footage>-scan` and hard-link the chosen files into it, or copy them if they're
      on another drive.
-   - Run `<py> <audit> probe "<batch>"` and look at its sheet. Check for:
+   - Run `<py> <audit> probe "<batch>"` and look at its sheet (`fpvlaps-work/<batch>/sheets/probe.jpg`).
+     Check for:
      - files that can't be decoded;
      - duplicate exports of the same flight (keep one);
      - more than one quad (different OSD name or camera look): **ask**.
@@ -101,8 +102,16 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
    - **With a good lap from the pilot:**
      - Run `<py> <audit> sheet "<batch>/<file>.mp4" --from <time-1.5> --to <time+1.5> --step 6`, then
        again with `--step 1` around the gate pass.
-     - Pick the frame of the flying pass through the start/finish gate. If the pilot's time is the
-       launch from the pad, use the same gate one lap later.
+     - Pick the frame of the flying pass through the start/finish gate.
+     - **Check what follows the time.** Sheet the next N laps at about 1 frame/s. Pilots remember
+       "the good laps" loosely: on Track 5 the given time was the first pass after a relaunch, and a crash
+       came 3 s later; the clean laps were in the next flight of that video. If a crash or STATS screen
+       follows within the laps, the pass still shows which gate is start/finish, but look for the flight
+       that holds the clean laps (step 4's `period` marks every crash), use that flight's pass, and tell the
+       pilot what you found.
+     - **Don't anchor on the first pass after a takeoff or relaunch** (pad launch or a re-arm after a crash).
+       Laps right after a launch are often flown differently: on Track 5 the post-launch lap was 0.4-0.8 s
+       shorter, and as the reference it made every other lap fail. Use the same gate one lap later.
    - **Without one, the pilot picks the start gate from pictures.** Do step 4's `extract` and `period`
      first: they need no anchor and give the lap length. Use a steady flight with several laps.
      - Sheet one whole lap from the middle of that flight, plus about a second, with large pictures:
@@ -126,6 +135,10 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
    - Make a `sheet` of the anchor video's flight (the good-lap video, or the flight used for the
      pictures in step 3) at about 1 frame per second (`--step 60` at 60 fps).
    - Run `<py> <audit> period "<work>"`. The work folder is `fpvlaps-work/<batch folder name>`.
+   - `period` marks each crash: "OSD timer hidden (STATS screen...)". Each flight between them starts
+     with a relaunch lap. Crashes are common (Track 5: four in one 98-second recording). Use them to pick a
+     steady flight, and to check the good-lap time in step 3. Without an OSD timer it can't mark them:
+     look for STATS screens in the overview sheet.
    - Decide the real lap length from the overview. If the detected period is about 2x or 0.5x of it,
      add `--lap-range LO-HI` around the real lap in step 5.
 
@@ -134,7 +147,11 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
    `--track-data racegow:N` when the track layout is known.
    - If two gates are passed within about 0.5 s of each other, add `--set REFINE_SEARCH=20`.
    - If few laps come out clean and `laps.csv` rejects most of them only for a cost just over 0.38,
-     re-run with `--set CLEAN_COST_MAX=0.45`. Say so in the report; the audit decides.
+     re-run with `--set CLEAN_COST_MAX=0.45`. Say so in the report; the audit decides. Every `--set` is
+     recorded in `report.md` and `result.json`, and laps that are clean only because of it are listed
+     as close calls.
+   - If `report.md` warns that the reference lap looks wrong, check first whether the anchor is the
+     first pass after a takeoff or relaunch (step 3), and move it one lap later.
 
 6. **Audit ranks 1, 2 and 3** with `skills/fpv-laps-audit/SKILL.md` section 4:
    - **Crossings:** look at `sheets/rankN_crossings.jpg`. Every row must show the same event at the
@@ -145,11 +162,25 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
      say AGREE.
    - If a rank fails, fix the cause and re-run, or move on to rank 4, 5... so the pilot still gets
      **3 clips that pass**. Say which ranks you skipped and why.
-   - A recount that disagrees only because a crossing is a few frames off is fixable. Sheet every
-     frame around **all** crossings (N + 1 of them: four for 3 laps), pick the same event in each, and
-     render that rank with `--crossings F0,F1,...` (N + 1 frames). Use one event for all of them;
-     mixing your frames with the tool's gives wrong times. Report the corrected times and that they
-     were set by hand.
+   - A recount that disagrees only because a crossing is a few frames off is fixable. Run
+     `<py> <audit> crossings "<work>" --rank N`: every frame around **all** crossings (N + 1 of them:
+     four for 3 laps), large. Pick the same event in each and render that rank with
+     `--crossings F0,F1,...` (N + 1 frames). Re-run `crossings` with `--frames F0,F1,...` to check your
+     picks. Use one event for all of them; mixing your frames with the tool's gives wrong times. When the
+     gate isn't seen head-on in one block (an angled or low pass), use an event every block shares, e.g.
+     "first frame after the bottom bar leaves the picture". Report the corrected times and that they
+     were set by hand. A recount "weak match" at a crossing is the recount's problem, not proof of a
+     wrong crossing: the frames decide.
+   - **Close calls.** Read the "Close calls" table in `report.md`. It lists laps that are clean only just,
+     only with a relaxed setting, or much faster than the rest. Also treat these as close calls:
+     - an unusual gate pass (low or angled, a bar filling the picture, a wobble right after);
+     - a lap whose `coursecheck` row drifts from the pilot's other laps;
+     - a hand crossing more than ~3 frames from the tool's.
+
+     Look at each one's frames. A close call stays in a result only if the frames show it clean or the
+     pilot confirms it. Show the pilot the frames and ask. If they confirm, keep the flag: render with
+     `--note "lap K clean on the pilot's word"` and say so in the report. A rejected lap the pilot says
+     is clean: re-run `analyze` with the setting that rejected it relaxed (`--set`), for that job only.
    - The tool keeps at most 5 ranks. If fewer than the pilot asked for pass, say so rather than
      padding with failed ranks, unless the pilot says to render them anyway.
 
@@ -162,6 +193,8 @@ If the repo is a link and you're not inside it, clone it into a folder whose pat
 8. **Report**:
    - For each clip: the video, lap 1/2/3 times, total, start time in the source, and the clip's full path.
    - Runners-up, and why any rank was skipped.
+   - **Close calls**, in their own section: each lap, why it's close, the frames, and whether the frames
+     settled it or the pilot confirmed it ("clean on the pilot's word"). Mark them in the results table too.
    - Which renderer was used.
    - The fpv-laps-audit verification table, including what was **not** verified: the gates against
      the organiser's flythrough, and official timing.
@@ -183,7 +216,17 @@ and which openings sit close to it. Use it whenever the track number is known:
 - Step 6, in addition: `<audit> coursecheck "<work>" --rank N` shows every lap at each gate's predicted
   moment. Every column should show the same gate in every row; a different view in one row is a skipped
   or re-flown gate. The moments are approximate (a few % of a lap): judge "about to pass / passing".
+  With many openings (Track 5: 13) the tiles get small; add `--width 300`.
+- **The layout can't find the start gate on its own.** It's pipes only, with no room landmarks, and
+  several openings are often the same size and height (Track 5: six identical low squares). Tested on
+  Track 5, a layout-only run found the right gate but couldn't prove it, and anchored on a bad lap. Use
+  the layout to describe the start gate to the pilot, e.g. "the low square in the front face, entered
+  straight on, ~0.75 s before the tall opening round the end of the left wall". Then let them confirm it
+  (step 3).
 - The pilot's good-lap time is still the best anchor. With the layout it only needs to be rough.
+- Once the start gate is confirmed, save the anchor's frame sheet next to the clips as
+  `start-gate.jpg`. On a later batch from the same track, show it to the pilot: "is this your start
+  gate?" is quicker for them than finding a new good-lap time.
 - The tool downloads the layout itself. If the download fails (no network, the site is down),
   `analyze` says so and carries on without it. Do the job without the layout and say so in the report.
   Never ask the pilot to download or make the layout file.

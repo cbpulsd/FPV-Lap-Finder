@@ -139,7 +139,12 @@ If `report.md` starts with **"Warning: the reference lap looks wrong"**, the lap
 the track: they're much shorter than the track's lap period (the reference skips part of the
 course, e.g. a dive, so laps that skip it pass as clean), or consecutive laps don't share their
 crossings (the reference doesn't start and end at the start gate). Don't render. Find a start-gate crossing that begins a full, correct
-lap (ask the user for one if needed) and re-run with `--anchor`.
+lap (ask the user for one if needed) and re-run with `--anchor`. If the anchor is the first gate pass after
+a takeoff or a re-arm after a crash, move it one lap later first: those laps are often flown differently
+(RaceGOW 6 Track 5: right gate, but a lap 0.4-0.8 s short, and 2 clean laps of 106 against it).
+
+Without any anchor, `analyze` either calibrates on its own or stops with "analyze stopped: ..." and asks
+for `--anchor VIDEO:FRAME`. That means the footage, not a bug: pin the start gate (fpv-laps-audit section 2).
 
 **If the track has an official layout** (e.g. the organiser's demo flythrough video, often linked in
 a README in the track folder), it is the real reference: the tool only compares laps with each
@@ -151,10 +156,17 @@ much faster than the track's typical lap, which usually means a missed or re-flo
 `sheets/rank1_crossings.jpg`. If a row shows a different spot from the others, fall back to the
 next rank whose sheet is consistent, render it with `--rank N`, and say why rank 1 was rejected.
 
+`report.md` also has a **"Close calls"** table: laps in the ranks and runs that are clean only just (match
+cost within 0.02 of the limit, gate-pass fit within 0.05), only because a `--set` relaxed a limit (every
+`--set` is listed under "Settings changed for this run", with its default), or more than 5% faster than the
+median clean lap. Look at each one's frames before trusting it. If the pilot confirms a close call the frames
+don't settle, keep the flag: render with `--note "lap 3 clean on the pilot's word"` (stored in
+`export/render_<tag>.json`) and say so in the report.
+
 ### 4. Export
 
 ```bash
-.fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" [--rank 1] [--renderer auto|hyperframes|opencv] [--background blur|black] [--music FILE|auto] [--lead 1 --tail S] [--title "... {total}"] [--overlay-scale 0.7] [--upscale 4k] [--crossings F0,F1,F2,F3]
+.fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" [--rank 1] [--renderer auto|hyperframes|opencv] [--background blur|black] [--music FILE|auto] [--lead 1 --tail S] [--title "... {total}"] [--overlay-scale 0.7] [--upscale 4k] [--crossings F0,F1,F2,F3] [--note TEXT]
 .fpvlaps-venv/bin/python <skill-dir>/scripts/fpvlaps.py render --work "<work dir>" --run VIDEO@TIME [--max-laps N] [same options]
 ```
 

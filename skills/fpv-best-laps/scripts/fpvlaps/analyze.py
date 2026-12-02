@@ -16,6 +16,8 @@ from . import sectors as sectors_mod
 from . import course as course_mod
 from . import laps as laps_mod
 from .config import REFINE_SEARCH
+from . import config as cfg_mod
+from .closecalls import close_calls
 
 
 def flight_segments_from_motion(motion, fps):
@@ -220,7 +222,9 @@ def reference_problems(typical, chain, P):
 def reference_warning(ref, problems):
     return (f"The reference lap ({ref['video']} {ref['start']}->{ref['end']}) looks wrong: "
             + "; ".join(problems) + ". Laps timed against it can't be trusted. Re-run with --anchor on a "
-            "start-gate crossing that begins a full, correct lap.")
+            "start-gate crossing that begins a full, correct lap. If the anchor is the first gate pass after a "
+            "takeoff or relaunch, use the same gate one lap later: laps right after a launch are often flown "
+            "differently (shorter or on another line).")
 
 
 def correct_lap_anchor(work, vids, lap, videos_dir, log):
@@ -389,7 +393,9 @@ def analyze(work, names, track=None, anchor=None, videos_dir=None, correct_lap=N
                   reference=ref, videos=[dict(name=v["name"], path=v["video"], seconds=v["n"] / v["fps"],
                                                armed_segments=v["segments"], arm_source=v["arm_source"])
                                           for v in vids],
-                  laps=all_laps, best=windows, runs=clean_runs(all_laps), sectors=sector_info, course=course)
+                  laps=all_laps, best=windows, runs=clean_runs(all_laps), sectors=sector_info, course=course,
+                  overrides=getattr(cfg_mod, "_overrides", {}))
+    result["close_calls"] = close_calls(result, GATE_FIT_MIN)
     (Path(work) / "result.json").write_text(json.dumps(result, indent=1), encoding="utf-8")
     write_reports(work, result, log)
     return result

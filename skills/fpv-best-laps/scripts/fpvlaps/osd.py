@@ -203,6 +203,20 @@ def runs_forward(secs, min_rank_corr=0.7):
     return bool(np.corrcoef(rv, rk)[0, 1] >= min_rank_corr)
 
 
+def timer_dropouts(secs, fps, step, min_s=0.75):
+    """Stretches where the OSD timer can't be read for at least `min_s` seconds, with readable timer on both
+    sides: Betaflight's post-disarm STATS screen hides the timer (measured 1.3-1.6 s on HDZero), so mid-video
+    these are usually a crash or disarm and a re-arm. Single unreadable samples (OCR misses) don't count.
+    Returns [(start_frame, end_frame)]."""
+    ok = ~np.isnan(np.asarray(secs, float))
+    idx = np.flatnonzero(ok)
+    out = []
+    for a, b in zip(idx, idx[1:]):
+        if (b - a - 1) * step / fps >= min_s:
+            out.append((int((a + 1) * step), int(b * step - 1)))
+    return out
+
+
 def arm_segments(secs, fps, step, tol=1.3):
     """Armed runs of a per-arm timer: it ticks at 1 s/s only while armed, freezes when disarmed and
     resets on re-arm. Returns [(start_frame, end_frame)]. `tol` (s) is how far a reading may drift

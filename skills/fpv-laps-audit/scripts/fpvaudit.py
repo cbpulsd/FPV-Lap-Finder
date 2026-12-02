@@ -295,7 +295,9 @@ def cmd_probe(a):
             im = cv2.resize(im, (320, 180))
             tiles.append(label(im, f"{p.stem[:26]} {t:.0f}s"))
         tiles_rows.append(np.hstack(tiles))
-    out = Path(a.out or f"{Path(a.dir).resolve().name}_probe.jpg")
+    # next to the other sheets of this batch (fpvlaps' default work folder), not in the current folder
+    out = Path(a.out or Path.cwd() / "fpvlaps-work" / Path(a.dir).resolve().name / "sheets" / "probe.jpg")
+    out.parent.mkdir(parents=True, exist_ok=True)
     if tiles_rows:
         sheet = title_bar(np.vstack(tiles_rows), "One row per video: check the OSD craft name / camera - one quad per batch")
         cv2.imwrite(str(out), sheet, [cv2.IMWRITE_JPEG_QUALITY, 85])
@@ -408,6 +410,35 @@ def peaks(prof, k=4):
     return sorted(out, key=lambda p: -p[2])[:k]
 
 
+def stats_screens(v):
+    """Mid-video OSD timer dropouts of >= 0.75 s, in seconds: the post-disarm STATS screen (crash or disarm,
+    then a re-arm). Motion alone misses them: the tumble and the relaunch keep the picture moving."""
+    from fpvlaps import osd
+    from fpvlaps.config import OCR_STEP
+    if v.get("cells") is None:
+        return None
+    secs = osd.to_seconds(osd.classify(v["cells"]))
+    row = int(np.argmax(np.mean(~np.isnan(secs), 0)))
+    return [(s / v["fps"], e / v["fps"]) for s, e in osd.timer_dropouts(secs[:, row], v["fps"], OCR_STEP)]
+
+
+def split_at(segs, cuts):
+    """Flying segments (s, e) split at the cuts (a, b), keeping pieces over 3 s."""
+    out = []
+    for s, e in segs:
+        pieces = [(s, e)]
+        for a, b in cuts:
+            nxt = []
+            for ps, pe in pieces:
+                if b <= ps or a >= pe:
+                    nxt.append((ps, pe))
+                else:
+                    nxt += [x for x in ((ps, a), (b, pe)) if x[1] - x[0] > 3]
+            pieces = nxt
+        out += pieces
+    return out
+
+
 def cmd_period(a):
     use_fpvlaps()
     import fpvlaps.config as cfg
@@ -419,8 +450,18 @@ def cmd_period(a):
     for v in vids:
         prof, segs = lag_profile(v)
         pk = peaks(prof)
-        print(f"\n{v['name']}: tool alone {lap_period([v]) or float('nan'):.2f}s; flying (motion) "
+        stats = stats_screens(v)
+        if stats:
+            segs = split_at(segs, stats)
+        print(f"\n{v['name']}: tool alone {lap_period([v]) or float('nan'):.2f}s; flying "
+              + ("(motion, split at OSD gaps) " if stats else "(motion) ")
               + ", ".join(f"{s:.0f}-{e:.0f}s" for s, e in segs))
+        if stats:
+            print("  ! OSD timer hidden (STATS screen = crash/disarm, then re-arm?) at "
+                  + ", ".join(f"{s:.1f}-{e:.1f}s" for s, e in stats)
+                  + ": the next lap after each is a relaunch lap, don't anchor on it")
+        elif stats is None:
+            print("  (no OSD timer found: crashes/relaunches can't be marked; look for STATS screens in a sheet)")
         print("  strongest repeats (lag: similarity, above median): "
               + "  ".join(f"{L:.2f}s: {val:.3f} (+{d:.3f})" for L, val, d in pk))
         if pk:
@@ -454,7 +495,20 @@ def cmd_recur(a):
     if w0 is None:
         sys.exit("frame too close to the start/end of the video")
     n0 = float(np.sum(w0 * w0))
+    from fpvlaps.track import lap_period
+    P = lap_period(vids)
     print("CANDIDATE FINDING ONLY: these scores use the tool's own descriptors, so they can't verify the tool.")
+    if P:
+        print(f"Gaps marked [1 lap] / [2 laps] are within 15% of the tool's lap period ({P:.2f}s). Look-alike gates "
+              "(same size, same height) also match, at gaps that aren't whole laps: trust the views that repeat "
+              "once per lap.")
+
+    def laps_tag(gap):
+        if not P:
+            return ""
+        k = round(gap / P)
+        return f" [{k} lap{'s' if k > 1 else ''}]" if 1 <= k <= 3 and abs(gap - k * P) <= 0.15 * P else ""
+
     for v in vids:
         F, fps = v["F"], v["fps"]
         s = np.full(len(F), -9.0)
@@ -466,7 +520,7 @@ def cmd_recur(a):
         pk = [k for k in range(r, len(F) - r) if s[k] == s[k - r:k + r + 1].max() and s[k] > a.thr]
         line, prev = [], None
         for k in pk:
-            gap = f" +{(k - prev) / fps:.2f}" if prev is not None else ""
+            gap = f" +{(k - prev) / fps:.2f}{laps_tag((k - prev) / fps)}" if prev is not None else ""
             line.append(f"{k} ({clock(k, fps)}, {s[k]:.2f}{gap})")
             prev = k
         print(f"{v['name']}: " + ", ".join(line))
@@ -574,6 +628,13 @@ def cmd_recount(a):
     tol = max(3, int(round(0.05 * fps)))
     verdict = "AGREE" if abs(d_tot) <= tol and not any(notes) else "DISAGREE / CHECK"
     print(f"  total differs by {d_tot:+d} frames ({d_tot / fps:+.3f}s); tolerance {tol} frames -> {verdict}")
+    weak = [c for c, n in zip(cs, notes) if n]
+    if verdict != "AGREE":
+        if weak:
+            print(f"  weak match at crossing(s) {', '.join(map(str, weak))}: the recount can't place those, so this "
+                  "DISAGREE may be the recount's error, not the tool's. Check by eye.")
+        print(f"  next: fpvaudit.py crossings <work> {'--run ' + a.run if a.run else '--rank ' + str(a.rank)} "
+              "(every frame around every crossing), pick ONE event for all rows, render with --crossings.")
     if a.template is None:
         print("  (template = the tool's own reference start. If that frame is on the wrong gate both agree wrongly: "
               "pass --template VIDEO:FRAME = the crossing you confirmed by eye.)")
@@ -591,6 +652,46 @@ def cmd_recount(a):
                                     f"{what} recount: aligned crossings (X), every {step} frame(s). Same event in every row?"),
                 [cv2.IMWRITE_JPEG_QUALITY, 85])
     print(f"  sheet: {out}")
+
+
+# ---------------------------------------------------------------- crossings
+
+def cmd_crossings(a):
+    """Every frame around every crossing of a rank (or run), large enough to pick the crossing by eye:
+    one block (two rows of tiles) per crossing, three crossings per sheet. Pick ONE event (e.g. 'first frame
+    showing only the gate's left post') and the frame of it in every block, then render with --crossings."""
+    R = load_result(a.work)
+    b, cs, tag, what = target(a, R)
+    if a.frames:
+        cs = [int(x) for x in a.frames.split(",")]
+    fps, path, box = R["fps"], video_path(R, b["video"]), pic_box(a.work, b["video"])
+    offs = list(range(-a.before, a.after + 1))
+    frames = {f: crop_tile(fr, box, a.width) for f, fr in frames_in_order(path, {c + o for c in cs for o in offs})}
+    blank = np.zeros((int(a.width * 0.75), a.width, 3), np.uint8)
+    blocks = []
+    for c in cs:
+        tiles = [label(frames.get(c + o, blank).copy(), f"{c + o} {clock(c + o, fps)}" + (" X" if o == 0 else ""), o == 0)
+                 for o in offs]
+        h = min(t.shape[0] for t in tiles)
+        blocks.append(cv2.copyMakeBorder(grid([t[:h] for t in tiles], a.cols), 0, 8, 0, 0,
+                                         cv2.BORDER_CONSTANT, value=(0, 0, 200)))
+    out_dir = Path(a.work) / "sheets"
+    out_dir.mkdir(exist_ok=True)
+    outs = []
+    for k in range(0, len(blocks), 3):
+        part = blocks[k:k + 3]
+        w = max(p.shape[1] for p in part)
+        part = [cv2.copyMakeBorder(p, 0, 0, 0, w - p.shape[1], cv2.BORDER_CONSTANT, value=(0, 0, 0)) for p in part]
+        out = out_dir / f"{tag}_crossings_f1_{k // 3 + 1}.jpg"
+        cv2.imwrite(str(out), title_bar(np.vstack(part), f"{what} {b['video']}: every frame around each crossing "
+                                        f"(X = {'given' if a.frames else 'tool'} frame). Same event in every block."),
+                    [cv2.IMWRITE_JPEG_QUALITY, 88])
+        outs.append(out)
+    print("\n".join(str(o) for o in outs))
+    print(f"{what} {b['video']} crossings {cs}. Pick one event that every block shows (e.g. 'first frame with only "
+          "the gate's left post', or 'first frame after the bottom bar leaves the picture' when the gate isn't seen "
+          "head-on), note its frame in each block, then: fpvlaps.py render ... --crossings F0,F1,... "
+          f"({len(cs)} frames). Don't mix your frames with the tool's.")
 
 
 # ---------------------------------------------------------------- coursecheck
@@ -749,11 +850,16 @@ def main():
     p.add_argument("--track-data", help="the track's 3D layout (racegow:N, URL or .json); default: the one "
                                         "fpvlaps analyze --track-data recorded in result.json")
     p.add_argument("--width", type=int, default=200, help="tile width in pixels")
+    p = sp.add_parser("crossings"); p.add_argument("work"); pick(p)
+    p.add_argument("--frames", help="centre the blocks on these frames instead of the tool's (e.g. your hand picks)")
+    p.add_argument("--before", type=int, default=12, help="frames before each crossing")
+    p.add_argument("--after", type=int, default=3, help="frames after each crossing")
+    p.add_argument("--cols", type=int, default=8); p.add_argument("--width", type=int, default=300)
     p = sp.add_parser("chain"); p.add_argument("work")
     a = ap.parse_args()
     {"remux": cmd_remux, "probe": cmd_probe, "sheet": cmd_sheet, "period": cmd_period, "recur": cmd_recur,
      "context": cmd_context, "recount": cmd_recount, "clipcheck": cmd_clipcheck, "coursecheck": cmd_coursecheck,
-     "chain": cmd_chain}[a.cmd](a)
+     "crossings": cmd_crossings, "chain": cmd_chain}[a.cmd](a)
 
 
 if __name__ == "__main__":

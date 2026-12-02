@@ -217,6 +217,7 @@ to check the winning laps against. Template: [`assets/track-README-template.md`]
 | `--laps N` (analyze/run) | 3 | Rank the fastest windows of N back-to-back clean laps instead of 3. Reports, crossing sheets, overlay ("BEST N CONSECUTIVE LAPS") and clip name (`bestN_laps_...`) follow N. `verify` and the RaceGOW leaderboard stay 3-lap. |
 | `--run VIDEO@TIME` | off | Instead of a ranked best-3 window: every back-to-back clean lap in VIDEO from the first lap after TIME (`hdz_199@50`, `hdz_199@0:50.7`), any number of laps. Overlay lists every lap; clip `laps_run_<video>_from<start>s_<N>x_<total>s.mp4`. Runs are listed in `report.md` ("Every clean run") and `result.json` (`runs`). |
 | `--max-laps N` | whole run | With `--run`: stop after N laps. |
+| `--note TEXT` (render) | - | A note kept with the clip in `export/render_<tag>.json`, e.g. "lap 3 clean on the pilot's word" for a close call. |
 | `--crossings F0,F1,F2,F3` | the tool's | The rank's 4 gate-crossing frames, checked by eye (start of lap 1, then each lap's end). Lap times, total and overlay come from them; `clipcheck` checks against them. For a rank whose recount disagrees only because a crossing is a few frames off. |
 | `--background` | `blur` | `blur` fills the black side bars (4:3 footage in a 16:9 frame) with a blurred, dimmed copy of the footage. `black` keeps the bars. |
 | `--blur-strength PX` | 40 | Blur radius of that background. |

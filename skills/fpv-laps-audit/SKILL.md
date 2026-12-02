@@ -39,7 +39,7 @@ Do this even where OpenCV opens `.ts`: in a raw `.ts`, ffmpeg's time-based cut (
 OpenCV's frame numbering (used for timing) were measured to disagree, which would put the rendered
 overlay out of step. Then analyse the `.mp4` folder.
 ```bash
-<audit> probe "<folder>"            # writes <folder name>_probe.jpg in the current folder
+<audit> probe "<folder>"            # writes fpvlaps-work/<folder name>/sheets/probe.jpg
 ```
 - **`opencv:FAIL`**: this machine can't decode the file (e.g. HEVC in .ts with pip OpenCV on macOS), so
   fpvlaps can't either. Remux losslessly **into a new folder** with the printed ffmpeg command, then
@@ -60,6 +60,12 @@ Ask the pilot roughly when a clean start-gate pass happens. Then:
 ```
 - Pick a **flying** pass (not the launch from the pad: its approach differs and later laps won't match
   it), at least 1.5 laps before the video ends, on a lap the pilot calls clean.
+- **Not the first pass after any takeoff**, a re-arm after a crash included. Laps right after a launch
+  are often flown differently (measured on RaceGOW 6 Track 5: 0.4-0.8 s short); as the reference, such a
+  lap made 104 of 106 laps fail. Take the same gate one lap later.
+- **Check the pilot's time against the footage**: sheet the laps after it at ~1 frame/s. A given "good
+  lap" can be a relaunch pass followed by a crash (Track 5: crash 3 s later, the clean laps in the next
+  flight). The pass still identifies the start gate; anchor in the flight that holds the clean laps.
 - **Define the crossing event in words** and use it everywhere, e.g. "first frame after the pink gate's
   left leg leaves the picture". Lap splits move by up to ~0.1 s depending on the event chosen; totals
   don't.
@@ -72,12 +78,17 @@ Lap length, after `<fpv> extract`:
 <audit> period "<work>"                                          # grade C: how the footage repeats
 ```
 Decide the lap from the pilot's account ("3 laps after 16.7 s") and the overview (where the flight
-starts, crashes and ends), then check `period`. If the tool's period is ~2x or ~0.5x the real lap
+starts, crashes and ends), then check `period`. `period` marks crashes from the OSD: the post-disarm
+STATS screen hides the timer for 1-2 s ("OSD timer hidden ... at 42.8-44.2s"), and splits the flying
+spans there. Motion alone doesn't see them: the tumble and the relaunch keep the picture moving
+(measured: four crashes inside one "flying 11-109 s" span). No OSD timer: look for STATS screens yourself. If the tool's period is ~2x or ~0.5x the real lap
 (measured: 9.9 s for 4.9 s laps; 21.7 s for 10.8 s laps), analyse with `--lap-range LO-HI` around the
 real lap. Single short videos can show odd periods; judge the batch.
 
-`recur <work> VIDEO:FRAME` (grade C) lists where a candidate crossing view comes back; spacing equal to
-the lap supports the frame. Outdoors on grass nearly everything matches (it prints a warning): look.
+`recur <work> VIDEO:FRAME` (grade C) lists where a candidate crossing view comes back; gaps of about
+one lap are tagged `[1 lap]`. Repeats at those gaps support the frame. Look-alike gates (pipe squares
+of the same size and height) match too, at gaps that aren't whole laps. Outdoors on grass nearly
+everything matches (it prints a warning): look.
 
 ### 3. Analyse
 ```bash
@@ -102,15 +113,29 @@ For rank 1, and for every rank you might fall back to:
      different approach, crash). Look at `sheets/rankN_recount.jpg`.
    - Splits may differ by ~0.1 s where the gate pass looks different lap to lap; the total is what
      the recount checks.
+   - A DISAGREE that comes with "weak match at crossing(s) ..." may be the recount's own miss
+     (measured: +10 frames at a crossing the pictures put 3 frames off). The frames decide (`crossings`).
 4. **Warnings**: "reference lap looks wrong" -> `<audit> chain <work>` (grade C) first. One video far
    below the others = that video differs (other quad, crash-heavy flight): drop it and re-run before
    re-anchoring. "Check before trusting" -> steps 1-3 decide.
 
 **Accept a rank** only if 1 and 2 pass and 3 agrees (or you explain a split-only difference). Otherwise
 fix the cause and re-run, or fall back to the next rank that passes, and say why. When 1 and 2 pass
-and the only problem is crossings a few frames off, pin all four crossings by eye with one event
-(`sheet ... --step 1` around each) and render with `fpvlaps.py render --rank N --crossings F0,F1,F2,F3`.
-Then `clipcheck` checks the clip against those frames.
+and the only problem is crossings a few frames off, pin all four crossings by eye with one event and
+render with `fpvlaps.py render --rank N --crossings F0,F1,F2,F3`. Then `clipcheck` checks the clip against
+those frames.
+```bash
+<audit> crossings <work> --rank N                  # every frame around each crossing, large: sheets/rankN_crossings_f1_*.jpg
+<audit> crossings <work> --rank N --frames F0,F1,F2,F3   # the same around your picks, to check them
+```
+Pick one event every block shows. When one pass is angled or low (no head-on view of the gate), use an
+event all passes share, e.g. "first frame after the bottom bar leaves the picture".
+
+**Close calls**: `report.md` lists laps in the ranks and runs that are clean only just (cost within 0.02
+of the limit, gate-pass fit within 0.05), only because of a `--set` that relaxed a limit, or more than 5%
+faster than the median clean lap. Look at each one's frames; add an unusual gate pass (low, angled, a bar
+filling the picture, a wobble after) or a `coursecheck` row that drifts. A close call the frames don't
+settle needs the pilot's word; keep the flag (`render --note`) and report it.
 
 **Course check (A)** when the track's 3D layout is known (`fpvlaps.py analyze --track-data racegow:N`):
 `<audit> coursecheck <work> --rank N` (or `--run`) writes `sheets/rankN_course.jpg`: one row per lap, one
@@ -145,6 +170,7 @@ Give the result and this table, filled in honestly:
 | Crossings sheet rank N | A | all rows same event? |
 | Context rank N | A | no crash at any crossing? |
 | Recount | B | tool X.XXs vs recount Y.YYs, verdict |
+| Close calls | A | each lap, why, and settled by frames / "clean on the pilot's word" |
 | Render | A + B | clipcheck in sync; last-frame overlay matches |
 | **Not verified** | - | gate-by-gate course vs the organiser's flythrough; absolute timing vs an official timer; laps outside the checked ranks |
 
@@ -160,6 +186,8 @@ steadier than splits. For a fully independent human check, the pilot can mark th
 | Period ~2x real on long outdoor laps | Two laps look more alike than one | `--lap-range` capped below 2x the lap |
 | Crossing rows alternate between two gates ~0.4 s apart; a wrong rank 1 | Crossing alignment search (`REFINE_SEARCH` = 45 frames = 0.5 s at 90 fps) reaches the neighbouring gate | `--set REFINE_SEARCH=20` (less than the gap between the gates, in frames) |
 | One video: many laps, 0 clean, chaining far below the others | Different quad/camera in the batch | One quad per batch |
+| "reference lap looks wrong", 2 clean laps of 100+, costs 0.54-0.62 (right gate) | Anchor on the first pass after a launch: that lap was flown short | Anchor the same gate one lap later (RaceGOW 6 Track 5) |
+| Layout-only run finds a gate but can't prove it's the start gate | Pipe-only layout, several identical openings (Track 5: six low squares) | The pilot confirms the gate: good-lap time or a pick from pictures |
 | Few clean laps in every video, rejections mostly `cost 0.39-0.45 > 0.38`; the only result is the anchor's own flight | Clean-cost threshold clamped at `CLEAN_COST_MAX` = 0.38 against a one-lap reference (measured: 20 of 141 laps clean) | `--set CLEAN_COST_MAX=0.45` (measured: 65 of 141), then audit every rank you use; laps that start right after a relaunch or end next to a crash need `context` |
 | A clean lap 1 s before a tumble or stats screen | Crash on the next lap, after the gate was passed | Not a crash at the gate: check frame by frame that the crossing itself flies on normally, then keep the lap |
 | A "clean" lap ending in a crash at the gate | No readable OSD timer; motion can't see the disarm | `context` check; reject the lap |

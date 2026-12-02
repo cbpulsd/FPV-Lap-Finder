@@ -75,15 +75,18 @@ def apply_overrides(ap, a):
         except ValueError:
             ap.error("--lap-range wants LO-HI in seconds, e.g. 3-15")
         sets.append(f"PERIOD_RANGE_S=({lo}, {hi})")
+    cfg._overrides = {}                        # recorded in result.json, so a relaxed setting stays visible
     for kv in sets:
         name, _, val = kv.partition("=")
         if not hasattr(cfg, name) or not name.isupper():
             ap.error(f"--set: {name} is not a constant in fpvlaps/config.py")
+        default = cfg._overrides.get(name, {}).get("default", getattr(cfg, name))
         try:
             setattr(cfg, name, ast.literal_eval(val))
         except (ValueError, SyntaxError):
             ap.error(f"--set {name}: {val!r} is not a Python literal")
-        print(f"  config: {name} = {getattr(cfg, name)!r}")
+        cfg._overrides[name] = dict(default=default, value=getattr(cfg, name))
+        print(f"  config: {name} = {getattr(cfg, name)!r} (default {default!r})")
 
 
 def main():
@@ -151,6 +154,8 @@ def main():
     ap.add_argument("--max-laps", type=int, help="render --run: stop after this many laps (default: the whole run)")
     ap.add_argument("--crossings", help="render: hand-checked gate-crossing frames for --rank, e.g. 1328,1720,2117,2535 "
                                         "(start of lap 1, then each lap's end); lap times and total come from them")
+    ap.add_argument("--note", help="render: a note kept with the clip in export/render_<tag>.json, e.g. "
+                                   "'lap 3 clean on the pilot's word' for a close call")
     ap.add_argument("--save-to", help="render/run/save: also copy the finished clip here (e.g. on Windows). Must be "
                                       "outside the recordings folder, which is deleted after publishing")
     ap.add_argument("--lap-range", help="lap periods to consider, in seconds, e.g. 3-15 (default 3-30): "
@@ -252,7 +257,10 @@ def main():
                     reference_video=ch["reference_video"], laps_per_result=a.laps, track_data=a.track_data)
         except RuntimeError as e:
             if a.command != "verify":
-                raise
+                # a plain message, not a traceback: this is the footage, not a bug
+                sys.exit(f"\nanalyze stopped: {e}\nThe tool couldn't find the start gate on its own. Give it one "
+                         "with --anchor VIDEO:FRAME: a frame where a flying lap starts at the start/finish gate "
+                         "(from the pilot's good lap, or the start gate the pilot picked from pictures).")
             from fpvlaps.verify import cannot_time
             cannot_time(work, a.claim, e)
             sys.exit(1)
@@ -266,7 +274,7 @@ def main():
         render(work, rank=a.rank, renderer=a.renderer, lead=a.lead, title=a.title,
                background=a.background, blur_strength=a.blur_strength, music=a.music,
                music_volume=a.music_volume, save_to=a.save_to, tail=a.tail, overlay_scale=a.overlay_scale,
-               upscale=a.upscale, crossings=a.crossings, run=a.run, max_laps=a.max_laps)
+               upscale=a.upscale, crossings=a.crossings, run=a.run, max_laps=a.max_laps, note=a.note)
 
 
 if __name__ == "__main__":

@@ -269,7 +269,7 @@ def save_copies(work, dest, rank=None, tag=None):
 
 def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False, background="blur",
            blur_strength=40, music=None, music_volume=-10.0, save_to=None, tail=None, overlay_scale=1.0,
-           upscale=None, crossings=None, run=None, max_laps=None):
+           upscale=None, crossings=None, run=None, max_laps=None, note=None):
     work = Path(work)
     p = plan(work, rank, lead, tail, crossings, run, max_laps)
     tag = p["tag"]
@@ -362,6 +362,9 @@ def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False,
                 crossings_by_hand=bool(crossings), background="blur" if vf else "black",
                 music=mus, size=list(size) if size else [p["w"], p["h"]],
                 selection=dict(run=run, max_laps=max_laps) if p["run"] else dict(rank=rank))
+    if note:
+        meta["note"] = note
+        print(f"  note: {note}")
     (exp / f"render_{tag}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print(f"  exported {out}  ({use})")
     if save_to:

@@ -119,7 +119,18 @@ def hyperframes_fps(fps):
     return f"{f.numerator}/{f.denominator}"
 
 
-def render_hyperframes(p, out, subtitle, proj):
+ACCENT = "#0196D1"      # overlay accent: the blue of the BLASTAAA logo (was the yellow #FFD21F)
+
+
+def parse_accent(s):
+    """'#0196D1' / '0196d1' -> (r, g, b)."""
+    h = str(s).strip().lstrip("#")
+    if len(h) != 6 or any(c not in "0123456789abcdefABCDEF" for c in h):
+        raise SystemExit(f"--accent {s!r}: give a colour as 6 hex digits, e.g. #0196D1 (blue) or #FFD21F (yellow)")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def render_hyperframes(p, out, subtitle, proj, accent=ACCENT):
     proj.mkdir(parents=True, exist_ok=True)
     (proj / "assets" / "fonts").mkdir(parents=True, exist_ok=True)
     for f in (ASSETS / "overlay" / "fonts").iterdir():
@@ -128,8 +139,10 @@ def render_hyperframes(p, out, subtitle, proj):
     html = (ASSETS / "overlay" / "index.html").read_text(encoding="utf-8")
     dur = f"{p['n'] / p['fps']:.3f}"
     fps = hyperframes_fps(p["fps"])
+    rgb = parse_accent(accent)
     for k, val in {"__W__": str(p["w"]), "__H__": str(p["h"]), "__FPS__": fps, "__DURATION__": dur,
-                   "__GATES__": json.dumps([round(g, 4) for g in p["gates"]]), "__SUBTITLE__": subtitle}.items():
+                   "__GATES__": json.dumps([round(g, 4) for g in p["gates"]]), "__SUBTITLE__": subtitle,
+                   "__ACCENT_RGB__": ",".join(map(str, rgb)), "__ACCENT__": "#%02x%02x%02x" % rgb}.items():
         html = html.replace(k, val)
     (proj / "index.html").write_text(html, encoding="utf-8")
     cmd = ["npx", "--yes", HYPERFRAMES, "render", str(proj), "-f", fps, "-q", "delivery", "-o", str(out)]
@@ -151,7 +164,7 @@ def lap_rows(n_laps, height_units):
     return rows, row, min(1.0, row / 52.0 + 0.15)
 
 
-def render_opencv(p, out, subtitle, scale=1.0):
+def render_opencv(p, out, subtitle, scale=1.0, accent=ACCENT):
     # OpenCV's Hershey fonts are ASCII-only: anything else (the default subtitle's "·") draws as "??"
     subtitle = "".join(c if ord(c) < 128 else "-" for c in subtitle)
     cap = cv2.VideoCapture(str(p["clip"]))
@@ -164,7 +177,8 @@ def render_opencv(p, out, subtitle, scale=1.0):
                           stdin=subprocess.PIPE)
     G = p["gates"]
     N = len(G) - 1                          # laps shown: 3 for a ranked window, any number for --run
-    yellow, white, dim = (31, 210, 255), (255, 255, 255), (170, 170, 170)
+    r, g, b = parse_accent(accent)
+    hi, white, dim = (b, g, r), (255, 255, 255), (170, 170, 170)          # OpenCV draws in BGR
     rows, row, f = lap_rows(N, H / k)
     x0, y0, pw, ph = int(16 * k), int(96 * k), int(268 * k), int((236 + row * (rows - 1)) * k)
     durs = [b - a for a, b in zip(G, G[1:])]
@@ -179,24 +193,24 @@ def render_opencv(p, out, subtitle, scale=1.0):
         ov = fr.copy()
         cv2.rectangle(ov, (x0, y0), (x0 + pw, y0 + ph), (14, 10, 8), -1)
         fr = cv2.addWeighted(ov, 0.78, fr, 0.22, 0)
-        cv2.rectangle(fr, (x0, y0), (x0 + int(4 * k), y0 + ph), yellow, -1)
+        cv2.rectangle(fr, (x0, y0), (x0 + int(4 * k), y0 + ph), hi, -1)
         lx = x0 + int(24 * k)
-        _text(fr, heading, (lx, y0 + int(30 * k)), 0.45 * k, yellow, 1)
+        _text(fr, heading, (lx, y0 + int(30 * k)), 0.45 * k, hi, 1)
         _text(fr, subtitle[:34], (lx, y0 + int(52 * k)), 0.42 * k, dim, 1)
         _text(fr, "TOTAL", (lx, y0 + int(88 * k)), 0.42 * k, dim, 1)
         done = t >= G[-1]
         tot = min(max(t - G[0], 0.0), G[-1] - G[0])
-        _text(fr, f"{tot:.2f}s", (lx, y0 + int(140 * k)), 1.55 * k, yellow if done else white, 2)
+        _text(fr, f"{tot:.2f}s", (lx, y0 + int(140 * k)), 1.55 * k, hi if done else white, 2)
         cur = next((n for n in range(N) if G[n] <= t < G[n + 1]), N - 1 if done else 0)
         top = min(max(cur - rows + 1, 0), N - rows)      # scroll so the lap being flown stays in view
         for r, n in enumerate(range(top, top + rows)):
             ly = y0 + int((196 + row * r) * k)
             lap = min(max(t - G[n], 0.0), G[n + 1] - G[n])
             active = G[n] <= t < G[n + 1]
-            col = yellow if (done and p.get("run") and n == best) else white if t >= G[n] else dim
+            col = hi if (done and p.get("run") and n == best) else white if t >= G[n] else dim
             if active:
                 cv2.rectangle(fr, (lx - int(10 * k), ly - int(28 * f * k)), (lx - int(7 * k), ly + int(10 * f * k)),
-                              yellow, -1)
+                              hi, -1)
             _text(fr, f"LAP {n + 1}", (lx, ly), 0.5 * f * k, dim, 1)
             _text(fr, f"{lap:.2f}s", (lx + int(84 * k), ly), 0.85 * f * k, col, 2)
         ff.stdin.write(fr.tobytes())
@@ -269,8 +283,9 @@ def save_copies(work, dest, rank=None, tag=None):
 
 def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False, background="blur",
            blur_strength=40, music=None, music_volume=-10.0, save_to=None, tail=None, overlay_scale=1.0,
-           upscale=None, crossings=None, run=None, max_laps=None, note=None):
+           upscale=None, crossings=None, run=None, max_laps=None, note=None, accent=ACCENT):
     work = Path(work)
+    parse_accent(accent)                        # a bad colour fails before minutes of rendering
     p = plan(work, rank, lead, tail, crossings, run, max_laps)
     tag = p["tag"]
     if crossings:
@@ -321,7 +336,7 @@ def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False,
         if overlay_scale != 1.0:
             print("  --overlay-scale applies to the OpenCV renderer only; HyperFrames keeps its own layout")
         try:
-            render_hyperframes(p, out, subtitle, exp / f"hyperframes_{tag}")
+            render_hyperframes(p, out, subtitle, exp / f"hyperframes_{tag}", accent)
         except subprocess.CalledProcessError:
             if renderer != "auto":
                 raise SystemExit("HyperFrames render failed (its message is above). Re-run with --renderer opencv.")
@@ -329,7 +344,7 @@ def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False,
             use = "opencv"
             out.unlink(missing_ok=True)
     if use == "opencv":
-        render_opencv(p, out, subtitle, overlay_scale)
+        render_opencv(p, out, subtitle, overlay_scale, accent)
     if not keep_clip:
         p["clip"].unlink(missing_ok=True)       # intermediate cut; the export folder keeps only deliverables
     mus = None
@@ -362,6 +377,7 @@ def render(work, rank=1, renderer="auto", lead=1.0, title=None, keep_clip=False,
                 crossings_by_hand=bool(crossings), background="blur" if vf else "black",
                 music=mus, size=list(size) if size else [p["w"], p["h"]],
                 selection=dict(run=run, max_laps=max_laps) if p["run"] else dict(rank=rank))
+    meta["accent"] = accent
     if note:
         meta["note"] = note
         print(f"  note: {note}")

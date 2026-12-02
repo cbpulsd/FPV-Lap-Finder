@@ -154,6 +154,9 @@ def main():
     ap.add_argument("--max-laps", type=int, help="render --run: stop after this many laps (default: the whole run)")
     ap.add_argument("--crossings", help="render: hand-checked gate-crossing frames for --rank, e.g. 1328,1720,2117,2535 "
                                         "(start of lap 1, then each lap's end); lap times and total come from them")
+    ap.add_argument("--accent", default="#0196D1",
+                    help="render: overlay accent colour as hex (default #0196D1, the BLASTAAA logo blue; "
+                         "#FFD21F for the old yellow)")
     ap.add_argument("--note", help="render: a note kept with the clip in export/render_<tag>.json, e.g. "
                                    "'lap 3 clean on the pilot's word' for a close call")
     ap.add_argument("--save-to", help="render/run/save: also copy the finished clip here (e.g. on Windows). Must be "
@@ -274,7 +277,8 @@ def main():
         render(work, rank=a.rank, renderer=a.renderer, lead=a.lead, title=a.title,
                background=a.background, blur_strength=a.blur_strength, music=a.music,
                music_volume=a.music_volume, save_to=a.save_to, tail=a.tail, overlay_scale=a.overlay_scale,
-               upscale=a.upscale, crossings=a.crossings, run=a.run, max_laps=a.max_laps, note=a.note)
+               upscale=a.upscale, crossings=a.crossings, run=a.run, max_laps=a.max_laps, note=a.note,
+               accent=a.accent)
 
 
 if __name__ == "__main__":

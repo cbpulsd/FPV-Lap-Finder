@@ -415,6 +415,10 @@ decode, 48 sampled frames are used to locate:
   colon, i.e. two stacked dots. The dot spacing sets the glyph scale (18 px at 720p), so any
   resolution and any OSD position works. A candidate must read as a valid `mm:ss` in at least 30% of
   the samples and show at least 3 different values, which rejects static text such as `3.50v`.
+  A colon dot must be lit in more than 60% of the 48 samples. When that finds nothing, the four
+  corners (the outer 30% of width and height) are searched again with a 45% bar, and the readings must
+  also count up like a clock. That catches a recording left running on the post-crash STATS screen,
+  which hides the timer in about half the samples (measured: 56% lit, RaceGOW 6 Track 5).
 
 During the decode, each frame contributes an 80×60 greyscale thumbnail of the picture (OSD bands
 masked out), a motion value (mean absolute frame difference), and, every 3rd frame, the 4 digit

@@ -27,11 +27,11 @@ _T = np.load(ASSETS / "osd_digits.npz")
 _CENTERS, _LABELS = _T["centers"], _T["labels"]
 
 
-def find_colons(persist, region_xy, min_dy=6):
-    """persist: mean of binarised glyph masks over sampled frames (region only).
-    Returns colon candidates [(cx, cy, dy)] in full-frame coordinates."""
+def find_colons(persist, region_xy, min_dy=6, bar=0.6):
+    """persist: mean of binarised glyph masks over sampled frames (region only); a colon dot must be lit
+    in more than `bar` of them. Returns colon candidates [(cx, cy, dy)] in full-frame coordinates."""
     H = persist.shape[0]
-    m = (persist > 0.6).astype(np.uint8)
+    m = (persist > bar).astype(np.uint8)
     n, _, st, cen = cv2.connectedComponentsWithStats(m, 8)
     dots = [(cen[i][0], cen[i][1], st[i][4]) for i in range(1, n)
             if st[i][2] <= 0.03 * H + 3 and st[i][3] <= 0.03 * H + 3 and 4 <= st[i][4] <= 0.004 * H * H + 20]
@@ -135,6 +135,9 @@ def to_seconds(digits):
     return np.where(ok, secs, np.nan)
 
 
+LOW_BAR = 0.45      # retry bar: the timer hidden in up to ~half the samples (a long STATS screen)
+
+
 def locate_timers(gray_samples, max_timers=3, min_rate=0.3, min_distinct=3):
     """Find the mm:ss timers anywhere in the frame. A candidate must read as a valid mm:ss in at least
     `min_rate` of the samples and show at least `min_distinct` different values (a running timer,
@@ -143,15 +146,42 @@ def locate_timers(gray_samples, max_timers=3, min_rate=0.3, min_distinct=3):
     Only when the default layout finds no timer at all are wider character pitches tried
     (WIDE_PITCHES; such timers come back as (cx, cy, dy, pitch)). Those must also run like a clock
     over the samples, which are in video order: e.g. a link-quality "28:100" reads as mm:ss too.
-    The thin HDZero font (THIN_*) is tried first among the fallbacks, on colons of its dot spacing."""
+    The thin HDZero font (THIN_*) is tried first among the fallbacks, on colons of its dot spacing.
+
+    The colon must be lit in > 60% of the samples. When nothing is found, the search is repeated with
+    a lower bar (LOW_BAR), where every candidate must also run forward like a clock: a recording that
+    stays on the post-crash STATS screen for a long time hides the timer in up to half the samples
+    (measured: 56% lit, RaceGOW 6 Track 5 hdz_225)."""
+    found = _locate(gray_samples, max_timers, min_rate, min_distinct, bar=0.6, forward=False)
+    return found or _locate(gray_samples, max_timers, min_rate, min_distinct, bar=LOW_BAR, forward=True,
+                            corners=True)
+
+
+CORNER = 0.3        # a corner zone: the outer 30% of the width and of the height
+
+
+def in_corner(col, shape):
+    """Timer colon in one of the four corners of the frame, where OSD timers sit (measured: top right on
+    RaceGOW 6 Tracks 3-4, bottom left on Track 5)."""
+    h, w = shape[:2]
+    x, y = col[0], col[1]
+    return (x < CORNER * w or x > (1 - CORNER) * w) and (y < CORNER * h or y > (1 - CORNER) * h)
+
+
+def _locate(gray_samples, max_timers, min_rate, min_distinct, bar, forward, corners=False):
+    """One pass of locate_timers at colon bar `bar`; `forward`: readings must also run like a clock;
+    `corners`: only colons in the frame's corners."""
+    shape = gray_samples[0].shape
+    keep_col = (lambda c: in_corner(c, shape)) if corners else (lambda c: True)
     persist = np.mean([g > OSD_WHITE for g in gray_samples], 0)
-    cols = find_colons(persist, (0, 0))
+    cols = [c for c in find_colons(persist, (0, 0), bar=bar) if keep_col(c)]
 
     def score(col):
         secs = to_seconds(classify(np.stack([grab_cells(g, col) for g in gray_samples])))
         ok = ~np.isnan(secs)
         rate = float(np.mean(ok))
-        return rate, secs, rate >= min_rate and len(np.unique(secs[ok])) >= min_distinct
+        good = rate >= min_rate and len(np.unique(secs[ok])) >= min_distinct
+        return rate, secs, good and (not forward or runs_forward(secs))
 
     scored = []
     for col in cols:
@@ -162,7 +192,7 @@ def locate_timers(gray_samples, max_timers=3, min_rate=0.3, min_distinct=3):
         # its 3x3 colon dots jitter 1-2 px between frames: dilate each sample so they still persist
         k = np.ones((3, 3), np.uint8)
         thin_p = np.mean([cv2.dilate((g > OSD_WHITE).astype(np.uint8), k) for g in gray_samples], 0)
-        for col in find_colons(thin_p, (0, 0), min_dy=4):
+        for col in [c for c in find_colons(thin_p, (0, 0), min_dy=4, bar=bar) if keep_col(c)]:
             if 0.75 * THIN_DOT_DY <= col[2] <= 1.5 * THIN_DOT_DY:
                 rate, secs, good = score((*col, 0.0, THIN))
                 if good and runs_forward(secs):

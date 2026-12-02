@@ -63,5 +63,27 @@ class TestRunsForward(unittest.TestCase):
         self.assertFalse(osd.runs_forward(np.array([np.nan] * 10 + [1, 2])))
 
 
+class TestHiddenTimer(unittest.TestCase):
+    """A recording that ends on a long post-crash STATS screen hides the timer in about half the samples
+    (RaceGOW 6 Track 5 hdz_225: 56% lit). The retry searches the corners with a lower colon bar."""
+
+    def test_colon_lit_in_56_percent_needs_the_low_bar(self):
+        p = np.zeros((720, 1280))
+        p[657:660, 171:174] = 0.56                       # thin-font colon dots, 6 px apart
+        p[663:666, 171:174] = 0.56
+        self.assertEqual(osd.find_colons(p, (0, 0), min_dy=4), [])
+        cols = osd.find_colons(p, (0, 0), min_dy=4, bar=osd.LOW_BAR)
+        self.assertEqual(len(cols), 1)
+        self.assertAlmostEqual(cols[0][0], 172.0)
+
+    def test_corners(self):
+        shape = (720, 1280)
+        self.assertTrue(osd.in_corner((172.6, 662.0, 6.2), shape))       # Track 5: bottom left
+        self.assertTrue(osd.in_corner((1133.0, 122.0, 7.0), shape))      # Tracks 3-4: top right
+        self.assertFalse(osd.in_corner((640.0, 300.0, 18.0), shape))     # STATS screen text, centre
+        self.assertFalse(osd.in_corner((640.0, 680.0, 18.0), shape))     # bottom middle
+        self.assertFalse(osd.in_corner((100.0, 360.0, 18.0), shape))     # left edge, half way down
+
+
 if __name__ == "__main__":
     unittest.main()
